@@ -3,8 +3,9 @@ VVP ?= vvp
 T80S_NETLIST ?= build/t80-eval/t80s-1364.v
 T80_REV := f7f776b54d67dcd6b19d3b97027dfbc6db6f14f4
 T80_SOURCE := build/t80-eval/upstream
+QUARTUS_SH ?= quartus_sh
 
-.PHONY: sim sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter sim-t80s-boot sim-t80s-system prepare-t80
+.PHONY: sim sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter sim-t80s-boot sim-t80s-system sim-de0cv-boot prepare-t80 quartus-boot
 sim: sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter
 
 sim-boot: build/tb_boot.vvp rom/boot.hex
@@ -28,6 +29,9 @@ sim-t80s-boot: build/tb_t80s_boot.vvp rom/boot.hex
 sim-t80s-system: build/tb_t80s_system.vvp rom/sector_copy.hex
 	$(VVP) build/tb_t80s_system.vvp
 
+sim-de0cv-boot: build/tb_de0cv_boot.vvp rom/boot.hex
+	cd quartus && $(VVP) ../build/tb_de0cv_boot.vvp
+
 prepare-t80:
 	@if test ! -e "$(T80_SOURCE)"; then \
 		git clone --no-checkout https://github.com/mist-devel/T80.git "$(T80_SOURCE)" && \
@@ -38,6 +42,14 @@ prepare-t80:
 		test -z "$$(git -C "$(T80_SOURCE)" status --porcelain --untracked-files=no)" || \
 		{ echo "Expected an unmodified T80 checkout at $(T80_SOURCE) ($(T80_REV))" >&2; exit 1; }
 
+quartus-boot: prepare-t80
+	$(MAKE) -C quartus -f ../Makefile compile-de0cv-boot
+
+.PHONY: compile-de0cv-boot
+compile-de0cv-boot:
+	$(QUARTUS_SH) --flow compile de0cv_boot
+
+build/tb_de0cv_boot.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/de0cv_boot.sv sim/tb_de0cv_boot.sv
 build/tb_t80s_system.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/peripheral_bus.sv \
  rtl/memory_system.sv rtl/sdram_ctrl.sv rtl/sdhc_reader.sv sim/sdram_model.sv sim/sdhc_model.sv sim/tb_t80s_system.sv
 build/tb_peripheral_bus.vvp: rtl/boot_fabric.sv rtl/peripheral_bus.sv sim/tb_peripheral_bus.sv

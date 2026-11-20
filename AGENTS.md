@@ -36,10 +36,17 @@
 - Track HDL, testbenches, build scripts, and authored Quartus inputs such as `.qpf`, `.qsf`, `.sdc`, and source ROM images. Keep generated databases, waveforms, bitstreams, and local AI session state out of Git. Keep local diagnostic output in `artifacts/` and raw hardware captures in `captures/`.
 - Stage explicit paths and inspect `git diff --cached`; do not rely on `.gitignore` alone.
 
+## DE0-CV boot project
+
+- `make prepare-t80` checks out the pinned, unmodified VHDL sources under ignored `build/`. `make quartus-boot` uses those sources (not the generated Verilog simulation netlist) with `quartus/de0cv_boot.qpf`. Run it on a supported Quartus host with Cyclone V installed. The expected volatile output is `quartus/output_files/de0cv_boot.sof`; the target only compiles and does not program hardware.
+- The reference project uses only `CLOCK_50`, `KEY0`, and `LEDR[7:0]`. It does not drive SDRAM or microSD. `make sim-de0cv-boot T80S_NETLIST=<path>` runs from `quartus/` with the board wrapper's default ROM path and checks that power-up and a `KEY0` press/release both reach LED `0xA5`. This does not establish that the QSF/SDC fits or closes timing.
+
 ## Verification and hardware safety
 
 - Simulate changed RTL before programming the board. Cover relevant cases such as reset, CPU wait states and duplicate writes, SDRAM initialization, refresh and byte lanes, and SD initialization, read data and timeouts. Use a blank or expendable microSD card for hardware tests; do not send card write commands or program persistent FPGA configuration flash without explicit approval for that operation.
-- Verify the board revision, FPGA part, pin assignments, I/O standards, reset polarity, and clock constraints against the Terasic manual and reference design before programming. Use a supported Quartus installation with Cyclone V support for synthesis, fitting, and timing analysis.
+- Confirm the actual DE0-CV revision and FPGA marking before using the reference boot project. Identify the SDRAM package marking before adding external-memory timing constraints; U7 is the SDRAM on the Rev. C schematic, not FPGA pin U7. The [Terasic manual](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5740/DE0_CV_User_Manual_112.pdf), tables 3-2/3-4/3-6/3-12/3-13, lists `CLOCK_50` at M9, active-low `KEY0` at U7, active-high `LEDR`, and the microSD and SDRAM connections. Use a synchronized `KEY0` reset for the design rather than assuming the board's separate `RESET_N`/`DEV_CLRN` pin is an ordinary user input.
+- Use a supported Windows or Linux Quartus installation with Cyclone V device support (for example, [Quartus Prime Lite 25.1 for Linux](https://www.altera.com/downloads/fpga-development-tools/quartus-prime-lite-edition-design-software-version-25-1-linux)). Fit the native VHDL/SystemVerilog design and check timing before any download. Constrain the 50 MHz input and the SDRAM forwarded clock and external DQ/control paths against the fitted part; do not copy the manual's 100 MHz SDRAM demo timing into the 50 MHz design. Review unconstrained paths and both setup and hold.
+- With the board connected, use `jtagconfig` to verify the JTAG chain. Test with a volatile `.sof` only after fitting and timing pass. For the integrated diagnostic, provide a prepared, expendable card with known data at LBA `0x1234`. The simulation's `0xC1` LED signature is specific to the modeled sector; only expect it on hardware for the same payload.
 - Report the exact checks run. Distinguish document review, simulation, synthesis and timing analysis, and real-board observations. State what was not tested; do not infer board behavior from simulation alone.
 
 ## Documentation and PRs
