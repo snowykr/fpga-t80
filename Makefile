@@ -1,0 +1,52 @@
+IVERILOG ?= iverilog
+VVP ?= vvp
+T80S_NETLIST ?= build/t80-eval/t80s-1364.v
+T80_REV := f7f776b54d67dcd6b19d3b97027dfbc6db6f14f4
+T80_SOURCE := build/t80-eval/upstream
+
+.PHONY: sim sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter sim-t80s-boot sim-t80s-system prepare-t80
+sim: sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter
+
+sim-boot: build/tb_boot.vvp rom/boot.hex
+	$(VVP) build/tb_boot.vvp
+
+sim-sdram: build/tb_sdram.vvp
+	$(VVP) build/tb_sdram.vvp
+
+sim-sdhc: build/tb_sdhc.vvp
+	$(VVP) build/tb_sdhc.vvp
+
+sim-peripheral-bus: build/tb_peripheral_bus.vvp rom/boot.hex
+	$(VVP) build/tb_peripheral_bus.vvp
+
+sim-t80s-adapter: build/tb_t80s_adapter.vvp
+	$(VVP) build/tb_t80s_adapter.vvp
+
+sim-t80s-boot: build/tb_t80s_boot.vvp rom/boot.hex
+	$(VVP) build/tb_t80s_boot.vvp
+
+sim-t80s-system: build/tb_t80s_system.vvp rom/sector_copy.hex
+	$(VVP) build/tb_t80s_system.vvp
+
+prepare-t80:
+	@if test ! -e "$(T80_SOURCE)"; then \
+		git clone --no-checkout https://github.com/mist-devel/T80.git "$(T80_SOURCE)" && \
+		git -C "$(T80_SOURCE)" checkout --detach "$(T80_REV)" || exit 1; \
+	fi
+	@test "$$(git -C "$(T80_SOURCE)" rev-parse --show-prefix)" = "" && \
+		test "$$(git -C "$(T80_SOURCE)" rev-parse HEAD)" = "$(T80_REV)" && \
+		test -z "$$(git -C "$(T80_SOURCE)" status --porcelain --untracked-files=no)" || \
+		{ echo "Expected an unmodified T80 checkout at $(T80_SOURCE) ($(T80_REV))" >&2; exit 1; }
+
+build/tb_t80s_system.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/peripheral_bus.sv \
+ rtl/memory_system.sv rtl/sdram_ctrl.sv rtl/sdhc_reader.sv sim/sdram_model.sv sim/sdhc_model.sv sim/tb_t80s_system.sv
+build/tb_peripheral_bus.vvp: rtl/boot_fabric.sv rtl/peripheral_bus.sv sim/tb_peripheral_bus.sv
+build/tb_t80s_boot.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv sim/tb_t80s_boot.sv
+build/tb_t80s_adapter.vvp: rtl/t80s_bus_adapter.sv sim/tb_t80s_adapter.sv
+build/tb_boot.vvp: rtl/boot_fabric.sv sim/tb_boot.sv
+build/tb_sdram.vvp: rtl/sdram_ctrl.sv sim/sdram_model.sv sim/tb_sdram.sv
+build/tb_sdhc.vvp: rtl/sdhc_reader.sv sim/sdhc_model.sv sim/tb_sdhc.sv
+
+build/%.vvp:
+	mkdir -p $(@D)
+	$(IVERILOG) -g2012 -Wall -s $* -o $@ $^

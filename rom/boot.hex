@@ -1,0 +1,8 @@
+@0000
+3e a5     // LD A,0xA5
+32 00 10  // LD (0x1000),A
+3a 00 10  // LD A,(0x1000)
+d3 00     // OUT (0x00),A ; high I/O address byte is A
+76        // HALT
+@0fff
+00

@@ -1,0 +1,25 @@
+@0000
+// Wait for the card to initialize. The simulation watchdog bounds failures.
+db 10        // IN A,(0x10)
+cb 47        // BIT 0,A ; initialized
+28 fa        // JR Z,0x0000
+// Select nonzero LBA 0x00001234; the upper LBA bytes reset to zero.
+3e 34 d3 11  // LD A,0x34 / OUT (0x11),A
+3e 12 d3 12  // LD A,0x12 / OUT (0x12),A
+3e 01 d3 10  // LD A,0x01 / OUT (0x10),A
+// Poll completion, then use two 256-byte block I/O operations.
+db 10        // IN A,(0x10)
+cb 57        // BIT 2,A ; sector valid
+28 fa        // JR Z,0x0012
+21 00 80     // LD HL,0x8000
+01 15 00     // LD BC,0x0015 ; B=0 means 256 iterations of INIR
+ed b2        // INIR ; copy first half to 0x8000..0x80ff
+ed b2        // INIR ; copy second half to 0x8100..0x81ff
+3a 00 80     // LD A,(0x8000)
+47           // LD B,A
+3a ff 81     // LD A,(0x81ff)
+a8           // XOR B
+d3 00        // OUT (0x00),A ; show first XOR last byte
+76           // HALT
+@0fff
+00
