@@ -1,0 +1,52 @@
+# Local agent sessions and hardware diagnostics
+/.gjc/
+/artifacts/
+/captures/
+
+# Quartus build directories and local state
+db/
+incremental_db/
+output_files/
+*.qws
+*.qdf
+*.qdb
+*.qpg
+*.qarlog
+*.rpt
+*.summary
+*.smsg
+*.done
+*.qsf.bak
+
+# Generated FPGA programming files and archives
+*.sof
+*.pof
+*.jic
+*.rbf
+*.rpd
+*.jam
+*.jbc
+*.svf
+*.qar
+
+# Simulation and waveform output
+/build/
+/obj_dir/
+/sim/build/
+/sim/obj_dir/
+/sim/work/
+work-obj*.cf
+transcript
+vsim.wlf
+*.vcd
+*.fst
+*.ghw
+*.wlf
+*.vvp
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
