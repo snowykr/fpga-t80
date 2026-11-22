@@ -28,7 +28,7 @@ Everything below has been checked in simulation only. Nothing has been compiled 
 
 Needs [Icarus Verilog](https://steveicarus.github.io/iverilog/) 11 or newer and GNU Make.
 
-- **Windows:** the Icarus Verilog installer for Windows also installs GTKWave. Run `make` from a shell that provides it, such as MSYS2 or Git Bash. This setup has not been tried on Windows; only the Icarus versions were checked, on Linux and macOS.
+- **Windows:** the Icarus Verilog installer for Windows also installs GTKWave. `make` needs a Unix-style shell such as MSYS2 (`pacman -S make`). Without one, run a bench by hand as shown below. Nothing here has been tried on Windows itself; only the Icarus versions were checked, on Linux and macOS.
 - **macOS:** `brew install icarus-verilog`.
 
 ```sh
@@ -38,6 +38,13 @@ gtkwave build/waves/tb_boot.vcd
 ```
 
 `WAVES=vcd` or `WAVES=fst` works with every simulation target.
+
+Without `make`, compile and run one bench directly from the repository root (the file list for each bench is in the `Makefile`):
+
+```sh
+iverilog -g2012 -s tb_sdram -s wave_dump -o tb_sdram.vvp sim/wave_dump.sv rtl/sdram_ctrl.sv sim/sdram_model.sv sim/tb_sdram.sv
+vvp tb_sdram.vvp +dumpfile=tb_sdram.vcd
+```
 
 ### Benches that run the CPU
 

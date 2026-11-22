@@ -9,7 +9,9 @@
 module de0cv_system #(
     parameter ROM_FILE = "../rom/sector_copy.hex",
     parameter integer SD_INIT_HALF_DIV = 125, // 200 kHz at 50 MHz
-    parameter integer SD_READ_HALF_DIV = 4    // 6.25 MHz at 50 MHz
+    // 6.25 MHz at 50 MHz. Keep it at 2 or more: the registered DO input
+    // below needs the card's data to be stable for at least two clk cycles.
+    parameter integer SD_READ_HALF_DIV = 4
 ) (
     input  logic        CLOCK_50,
     input  logic        KEY0,
