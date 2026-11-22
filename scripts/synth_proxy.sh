@@ -11,14 +11,16 @@ mkdir -p "$out"
 sv() { printf '/repo/rtl/%s.sv ' "$@"; }
 t80=/repo/build/t80-eval/upstream
 status=0
-for top in ${*:-boot_fabric sdhc_reader memory_system de0cv_boot}; do
+for top in ${*:-boot_fabric sdhc_reader memory_system de0cv_boot de0cv_system}; do
     arch=native cwd=/repo pads=-noiopad vhdl=
     case $top in
         boot_fabric|sdhc_reader) files=$(sv "$top") ;;
         memory_system) files=$(sv boot_fabric peripheral_bus memory_system sdram_ctrl sdhc_reader) ;;
-        de0cv_boot)
-            # Board top: keep I/O buffers; ROM_FILE is relative to quartus/.
-            files=$(sv boot_fabric t80s_bus_adapter de0cv_boot) arch=x64 cwd=/repo/quartus pads=
+        de0cv_boot|de0cv_system)
+            # Board tops: keep I/O buffers; ROM_FILE is relative to quartus/.
+            if [ "$top" = de0cv_boot ]; then files=$(sv boot_fabric t80s_bus_adapter de0cv_boot)
+            else files=$(sv boot_fabric peripheral_bus memory_system sdram_ctrl sdhc_reader t80s_bus_adapter de0cv_system); fi
+            arch=x64 cwd=/repo/quartus pads=
             vhdl="plugin -i ghdl
 ghdl --std=08 -fsynopsys $t80/T80_Pack.vhd $t80/T80_ALU.vhd $t80/T80_MCode.vhd $t80/T80_Reg.vhd $t80/T80.vhd $t80/T80s.vhd -e T80s" ;;
         *) echo "synth_proxy: unknown top $top" >&2; exit 2 ;;

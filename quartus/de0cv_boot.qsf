@@ -5,6 +5,8 @@ set_global_assignment -name TOP_LEVEL_ENTITY de0cv_boot
 set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
 set_global_assignment -name SDC_FILE de0cv_boot.sdc
+# Quartus is not documented to predefine SYNTHESIS; the RTL expects it.
+set_global_assignment -name VERILOG_MACRO "SYNTHESIS=1"
 set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/boot_fabric.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/t80s_bus_adapter.sv
 set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/de0cv_boot.sv

@@ -1,0 +1,103 @@
+# Terasic DE0-CV User Manual v1.1.2 tables 3-2, 3-4, 3-6, 3-12 and 3-13, cross-checked
+# against Terasic's DE0_CV_Default.qsf (System CD 1.2.1). Verify the actual board first.
+# The manual tables print no I/O standard; 3.3-V LVTTL is what Terasic's QSF assigns.
+set_global_assignment -name FAMILY "Cyclone V"
+set_global_assignment -name DEVICE 5CEBA4F23C7
+set_global_assignment -name TOP_LEVEL_ENTITY de0cv_system
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
+set_global_assignment -name SDC_FILE de0cv_system.sdc
+# Quartus is not documented to predefine SYNTHESIS; the RTL expects it.
+set_global_assignment -name VERILOG_MACRO "SYNTHESIS=1"
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/boot_fabric.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/peripheral_bus.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/sdram_ctrl.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/sdhc_reader.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/memory_system.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/t80s_bus_adapter.sv
+set_global_assignment -name SYSTEMVERILOG_FILE ../rtl/de0cv_system.sv
+set_global_assignment -name VHDL_INPUT_VERSION VHDL_2008
+set_global_assignment -name VHDL_FILE ../build/t80-eval/upstream/T80_Pack.vhd
+set_global_assignment -name VHDL_FILE ../build/t80-eval/upstream/T80_ALU.vhd
+set_global_assignment -name VHDL_FILE ../build/t80-eval/upstream/T80_MCode.vhd
+set_global_assignment -name VHDL_FILE ../build/t80-eval/upstream/T80_Reg.vhd
+set_global_assignment -name VHDL_FILE ../build/t80-eval/upstream/T80.vhd
+set_global_assignment -name VHDL_FILE ../build/t80-eval/upstream/T80s.vhd
+
+set_location_assignment PIN_M9 -to CLOCK_50
+set_location_assignment PIN_U7 -to KEY0
+set_location_assignment PIN_AA2 -to {LEDR[0]}
+set_location_assignment PIN_AA1 -to {LEDR[1]}
+set_location_assignment PIN_W2 -to {LEDR[2]}
+set_location_assignment PIN_Y3 -to {LEDR[3]}
+set_location_assignment PIN_N2 -to {LEDR[4]}
+set_location_assignment PIN_N1 -to {LEDR[5]}
+set_location_assignment PIN_U2 -to {LEDR[6]}
+set_location_assignment PIN_U1 -to {LEDR[7]}
+
+# microSD in SPI mode: SD_CLK = SCLK, SD_CMD = DI, SD_DATA[0] = DO, SD_DATA[3] = CS.
+set_location_assignment PIN_H11 -to SD_CLK
+set_location_assignment PIN_B11 -to SD_CMD
+set_location_assignment PIN_K9 -to {SD_DATA[0]}
+set_location_assignment PIN_D12 -to {SD_DATA[1]}
+set_location_assignment PIN_E12 -to {SD_DATA[2]}
+set_location_assignment PIN_C11 -to {SD_DATA[3]}
+
+# SDRAM (U7 on the Rev. C schematic).
+set_location_assignment PIN_W8 -to {DRAM_ADDR[0]}
+set_location_assignment PIN_T8 -to {DRAM_ADDR[1]}
+set_location_assignment PIN_U11 -to {DRAM_ADDR[2]}
+set_location_assignment PIN_Y10 -to {DRAM_ADDR[3]}
+set_location_assignment PIN_N6 -to {DRAM_ADDR[4]}
+set_location_assignment PIN_AB10 -to {DRAM_ADDR[5]}
+set_location_assignment PIN_P12 -to {DRAM_ADDR[6]}
+set_location_assignment PIN_P7 -to {DRAM_ADDR[7]}
+set_location_assignment PIN_P8 -to {DRAM_ADDR[8]}
+set_location_assignment PIN_R5 -to {DRAM_ADDR[9]}
+set_location_assignment PIN_U8 -to {DRAM_ADDR[10]}
+set_location_assignment PIN_P6 -to {DRAM_ADDR[11]}
+set_location_assignment PIN_R7 -to {DRAM_ADDR[12]}
+set_location_assignment PIN_T7 -to {DRAM_BA[0]}
+set_location_assignment PIN_AB7 -to {DRAM_BA[1]}
+set_location_assignment PIN_Y9 -to {DRAM_DQ[0]}
+set_location_assignment PIN_T10 -to {DRAM_DQ[1]}
+set_location_assignment PIN_R9 -to {DRAM_DQ[2]}
+set_location_assignment PIN_Y11 -to {DRAM_DQ[3]}
+set_location_assignment PIN_R10 -to {DRAM_DQ[4]}
+set_location_assignment PIN_R11 -to {DRAM_DQ[5]}
+set_location_assignment PIN_R12 -to {DRAM_DQ[6]}
+set_location_assignment PIN_AA12 -to {DRAM_DQ[7]}
+set_location_assignment PIN_AA9 -to {DRAM_DQ[8]}
+set_location_assignment PIN_AB8 -to {DRAM_DQ[9]}
+set_location_assignment PIN_AA8 -to {DRAM_DQ[10]}
+set_location_assignment PIN_AA7 -to {DRAM_DQ[11]}
+set_location_assignment PIN_V10 -to {DRAM_DQ[12]}
+set_location_assignment PIN_V9 -to {DRAM_DQ[13]}
+set_location_assignment PIN_U10 -to {DRAM_DQ[14]}
+set_location_assignment PIN_T9 -to {DRAM_DQ[15]}
+set_location_assignment PIN_U12 -to DRAM_LDQM
+set_location_assignment PIN_N8 -to DRAM_UDQM
+set_location_assignment PIN_AB6 -to DRAM_RAS_N
+set_location_assignment PIN_V6 -to DRAM_CAS_N
+set_location_assignment PIN_R6 -to DRAM_CKE
+set_location_assignment PIN_AB11 -to DRAM_CLK
+set_location_assignment PIN_AB5 -to DRAM_WE_N
+set_location_assignment PIN_U6 -to DRAM_CS_N
+
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK_50
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to KEY0
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to {LEDR[*]}
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to SD_CLK
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to SD_CMD
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to {SD_DATA[*]}
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to {DRAM_ADDR[*]}
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to {DRAM_BA[*]}
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to {DRAM_DQ[*]}
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_LDQM
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_UDQM
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_RAS_N
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_CAS_N
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_CKE
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_CLK
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_WE_N
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_CS_N

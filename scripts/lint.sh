@@ -30,11 +30,12 @@ endmodule
 SV
 sv() { printf '/repo/rtl/%s.sv ' "$@"; }
 status=0
-for top in boot_fabric t80s_bus_adapter sdram_ctrl sdhc_reader peripheral_bus memory_system de0cv_boot; do
+for top in boot_fabric t80s_bus_adapter sdram_ctrl sdhc_reader peripheral_bus memory_system de0cv_boot de0cv_system; do
     case $top in
         peripheral_bus) files=$(sv boot_fabric peripheral_bus) ;;
         memory_system)  files=$(sv boot_fabric peripheral_bus memory_system sdram_ctrl sdhc_reader) ;;
         de0cv_boot)     files="/work/lint/T80s.sv $(sv boot_fabric t80s_bus_adapter de0cv_boot)" ;;
+        de0cv_system)   files="/work/lint/T80s.sv $(sv boot_fabric peripheral_bus memory_system sdram_ctrl sdhc_reader t80s_bus_adapter de0cv_system)" ;;
         *)              files=$(sv "$top") ;;
     esac
     for define in "" -DSYNTHESIS; do

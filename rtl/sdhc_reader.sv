@@ -4,6 +4,9 @@ module sdhc_reader #(
     parameter integer INIT_HALF_DIV = 125,
     parameter integer READ_HALF_DIV = 4,
     parameter integer ACMD41_ATTEMPTS = 2048,
+    // Bytes polled for R1 after a command. Sixteen covers a card that sends
+    // the maximum eight filler bytes first, however that limit is counted.
+    parameter integer R1_POLLS = 16,
     parameter integer TOKEN_BYTES = 131072
 ) (
     input  logic        clk,
@@ -26,13 +29,14 @@ module sdhc_reader #(
     timeunit 1ns;
     timeprecision 1ps;
 
-    // All parameters are >= 1. The fixed R1 limit is eight polls after the
-    // command; TOKEN_BYTES is the number of polls after a successful CMD17 R1.
+    // All parameters are >= 1. TOKEN_BYTES is the number of polls after a
+    // successful CMD17 R1.
     localparam integer MAX_DIV = (INIT_HALF_DIV > READ_HALF_DIV) ? INIT_HALF_DIV : READ_HALF_DIV;
     localparam integer DIV_W = (MAX_DIV > 1) ? $clog2(MAX_DIV) : 1;
     localparam integer ATTEMPT_W = (ACMD41_ATTEMPTS > 1) ? $clog2(ACMD41_ATTEMPTS) : 1;
-    localparam integer POLL_W = (TOKEN_BYTES > 8) ? $clog2(TOKEN_BYTES) : 3;
-    localparam logic [POLL_W-1:0] LAST_R1_POLL = 7;
+    localparam integer MAX_POLLS = (TOKEN_BYTES > R1_POLLS) ? TOKEN_BYTES : R1_POLLS;
+    localparam integer POLL_W = (MAX_POLLS > 1) ? $clog2(MAX_POLLS) : 1;
+    localparam logic [POLL_W-1:0] LAST_R1_POLL = POLL_W'(R1_POLLS - 1);
     localparam logic [POLL_W-1:0] LAST_TOKEN_POLL = POLL_W'(TOKEN_BYTES - 1);
     localparam logic [ATTEMPT_W-1:0] LAST_ATTEMPT = ATTEMPT_W'(ACMD41_ATTEMPTS - 1);
     localparam logic [DIV_W-1:0] INIT_DIV_RELOAD = DIV_W'(INIT_HALF_DIV - 1);
@@ -57,7 +61,10 @@ module sdhc_reader #(
 
     logic [47:0] command_frame;
     logic [23:0] ext_response; // Only the first three bytes need storing.
+    // Bits 29:24 of R3/R7 are not examined.
+    // verilator lint_off UNUSEDSIGNAL
     logic [31:0] ext_with_byte;
+    // verilator lint_on UNUSEDSIGNAL
     logic [3:0] startup_index;
     logic [2:0] command_index;
     logic [1:0] ext_index;
@@ -257,7 +264,9 @@ module sdhc_reader #(
                     ext_index <= ext_index + 1'b1;
                     if (ext_index == 2'd3) begin
                         state <= ST_RELEASE;
-                        if ((command == CMD_IF_COND) && (ext_with_byte == 32'h000001aa)) begin
+                        // R7: only voltage accepted [11:8] and the check
+                        // pattern [7:0] are the host's to verify.
+                        if ((command == CMD_IF_COND) && (ext_with_byte[11:0] == 12'h1aa)) begin
                             command <= CMD_APP;
                             after_trail <= ST_SELECT;
                         end else if ((command == CMD_OCR) && (&ext_with_byte[31:30]) &&

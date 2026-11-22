@@ -114,7 +114,7 @@ module sdram_ctrl #(
         {sdram_cs_n, sdram_ras_n, sdram_cas_n, sdram_we_n} = cold_reset ? CMD_DESELECT : CMD_NOP;
         sdram_ba = 2'b00;
         sdram_addr = 13'b0;
-        sdram_dqm = 2'b00;
+        sdram_dqm = initialized ? 2'b00 : 2'b11; // High through power-up.
         sdram_dq_out = 16'b0;
         sdram_dq_oe = 1'b0;
 

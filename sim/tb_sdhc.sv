@@ -6,7 +6,7 @@ module tb_sdhc;
     localparam integer INIT_DIV = 3;
     localparam integer READ_DIV = 2;
     localparam integer INIT_ATTEMPTS = 3;
-    localparam integer R1_POLLS = 8;
+    localparam integer R1_POLLS = 16;
     localparam integer TOKEN_POLLS = 4;
     localparam integer CLK_PERIOD = 10;
 
@@ -27,7 +27,7 @@ module tb_sdhc;
 
     sdhc_reader #(
         .INIT_HALF_DIV(INIT_DIV), .READ_HALF_DIV(READ_DIV),
-        .ACMD41_ATTEMPTS(INIT_ATTEMPTS), .TOKEN_BYTES(TOKEN_POLLS)
+        .ACMD41_ATTEMPTS(INIT_ATTEMPTS), .TOKEN_BYTES(TOKEN_POLLS), .R1_POLLS(R1_POLLS)
     ) dut (
         .clk(clk), .rst(rst),
         .spi_cs_n(spi_cs_n), .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_miso(spi_miso),

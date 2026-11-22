@@ -16,7 +16,7 @@ run_bench = $(if $(WAVES),mkdir -p build/waves && )$(if $(2),cd $(2) && )$(VVP) 
 	$(if $(2),../)build/$(1).vvp$(if $(WAVES), $(if $(filter fst,$(WAVES)),-fst )+dumpfile=$(if $(2),../)build/waves/$(1).$(WAVES))
 
 .PHONY: sim sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter sim-t80s-boot sim-t80s-system \
- sim-t80s-interrupt sim-de0cv-boot sim-t80s roms check-roms prepare-t80 quartus-boot
+ sim-t80s-interrupt sim-de0cv-boot sim-de0cv-system sim-t80s roms check-roms prepare-t80 quartus-boot quartus-system
 sim: sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter
 
 sim-boot: build/tb_boot.vvp rom/boot.hex
@@ -44,7 +44,7 @@ sim-t80s-interrupt: build/tb_t80s_interrupt.vvp rom/interrupt.hex
 	$(call run_bench,tb_t80s_interrupt)
 
 # Every bench that needs the generated T80s netlist.
-sim-t80s: sim-t80s-boot sim-t80s-system sim-t80s-interrupt sim-de0cv-boot
+sim-t80s: sim-t80s-boot sim-t80s-system sim-t80s-interrupt sim-de0cv-boot sim-de0cv-system
 
 # ROM sources are rom/*.asm. Both targets need Docker for the pinned z80asm.
 # boot.hex and sector_copy.hex stay hand-commented; only their bytes are checked.
@@ -58,6 +58,9 @@ check-roms:
 
 sim-de0cv-boot: build/tb_de0cv_boot.vvp rom/boot.hex
 	$(call run_bench,tb_de0cv_boot,quartus)
+
+sim-de0cv-system: build/tb_de0cv_system.vvp rom/sector_copy.hex
+	$(call run_bench,tb_de0cv_system,quartus)
 
 prepare-t80:
 	@if test ! -e "$(T80_SOURCE)"; then \
@@ -86,14 +89,14 @@ lint:
 synth-proxy: prepare-t80
 	scripts/synth_proxy.sh
 
-quartus-boot: prepare-t80
-	$(MAKE) -C quartus -f ../Makefile compile-de0cv-boot
-
-.PHONY: compile-de0cv-boot
-compile-de0cv-boot:
-	$(QUARTUS_SH) --flow compile de0cv_boot
+# Compile only: neither target programs hardware.
+quartus-boot quartus-system: quartus-%: prepare-t80
+	cd quartus && $(QUARTUS_SH) --flow compile de0cv_$*
 
 build/tb_de0cv_boot.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/de0cv_boot.sv sim/tb_de0cv_boot.sv
+build/tb_de0cv_system.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/peripheral_bus.sv \
+ rtl/memory_system.sv rtl/sdram_ctrl.sv rtl/sdhc_reader.sv rtl/de0cv_system.sv sim/sdram_model.sv sim/sdhc_model.sv \
+ sim/tb_de0cv_system.sv
 build/tb_t80s_system.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/peripheral_bus.sv \
  rtl/memory_system.sv rtl/sdram_ctrl.sv rtl/sdhc_reader.sv sim/sdram_model.sv sim/sdhc_model.sv sim/tb_t80s_system.sv
 build/tb_peripheral_bus.vvp: rtl/boot_fabric.sv rtl/peripheral_bus.sv sim/tb_peripheral_bus.sv
