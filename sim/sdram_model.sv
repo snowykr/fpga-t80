@@ -28,7 +28,8 @@ module sdram_model #(
     localparam integer POWERUP = 10000, RCD = 2, WR = 3, RP = 2;
     localparam integer RFC = 5, MRD = 2, RC = 4, CL = 2;
     localparam integer REF_LIMIT = 390; // 7.8 us at 50 MHz
-    localparam integer RECOVERY_BOUND = 366 + ((RAS > 6) ? RAS - 6 : 0);
+    localparam integer RAS_MAX = 5000;  // 100 us at 50 MHz: longest a row may stay open
+    localparam integer RECOVERY_BOUND = 365 + ((RAS > 5) ? RAS - 5 : 0);
     localparam logic [3:0] NOP = 4'b0111, ACT = 4'b0011, RD = 4'b0101;
     localparam logic [3:0] WR_CMD = 4'b0100, PRE = 4'b0010, REF = 4'b0001, MRS = 4'b0000;
     wire [3:0] command = sdram_cs_n ? NOP :
@@ -73,7 +74,7 @@ module sdram_model #(
     logic refresh_prepared = 1'b0;
     int read_at = -1;
     logic [15:0] read_word;
-    logic [1:0] dqm_d1 = '0, dqm_d2 = '0;
+    logic [1:0] dqm_d1 = '0;
     logic model_dq_oe = 1'b0;
     logic [15:0] model_dq;
     int initializations = 0;
@@ -83,33 +84,41 @@ module sdram_model #(
     assign sdram_dq_in = model_dq_oe ? model_dq : 16'hzzzz;
 
     // At the rising edge, sample command/write pins as the memory does. Read
-    // data is launched after READ+CL, stays stable through READ+CL+1, and is
-    // otherwise undriven (Z). Two-cycle read-DQM delay mirrors SDR semantics.
+    // data is launched after edge READ+CL-1, is valid only at edge READ+CL,
+    // and is otherwise undriven (Z), so a late capture reads Z. DQM sampled
+    // at the READ edge masks that data (two-cycle read-DQM latency).
     always @(posedge clk) begin : device
         int index;
         int bank;
         logic [24:0] key;
 
         tick = tick + 1;
-        dqm_d2 <= dqm_d1;
         dqm_d1 <= sdram_dqm;
         model_dq_oe <= 1'b0;
-        if (sdram_cke !== !rst || sdram_dq_oe !== (command == WR_CMD) ||
-            (model_dq_oe && sdram_dq_oe))
+        if ((sdram_cke !== 1'b0 && sdram_cke !== 1'b1) || (!sdram_cke && !rst) ||
+            sdram_dq_oe !== (command == WR_CMD) || (model_dq_oe && sdram_dq_oe))
             $fatal(1, "CKE / DQ direction error at cycle %0d", tick);
+        for (int b = 0; b < 4; b++)
+            if (bank_open[b] && tick - activated_at[b] > RAS_MAX)
+                $fatal(1, "Bank %0d row open longer than tRAS(max) at cycle %0d", b, tick);
 
-        if (rst) begin
-            if (command !== NOP) $fatal(1, "SDRAM command during reset");
+        // The device sees only its pins. The controller may hold CKE low only
+        // for a reset before its first initialization completes; this model
+        // then requires the whole power-up sequence again. With CKE high,
+        // reset is invisible here and every timing rule keeps applying,
+        // including the refresh deadline.
+        if (!sdram_cke) begin
+            if (command !== NOP) $fatal(1, "SDRAM command with CKE low");
+            if (|bank_open) $fatal(1, "CKE dropped with an open row");
             enabled_nops = 0;
             init_step = 0;
             read_at = -1;
             refresh_prepared = 1'b0;
-            // Host reset is not a device erase or an implicit bank close.
         end else begin
             if (tick == read_at) begin
                 model_dq_oe <= 1'b1;
-                model_dq <= {dqm_d2[1] ? 8'hzz : read_word[15:8],
-                             dqm_d2[0] ? 8'hzz : read_word[7:0]};
+                model_dq <= {dqm_d1[1] ? 8'hzz : read_word[15:8],
+                             dqm_d1[0] ? 8'hzz : read_word[7:0]};
             end
 
             if (init_done && (init_step != 4 || tick - mode_at < MRD))
@@ -153,7 +162,7 @@ module sdram_model #(
                         key = {sdram_ba, open_row[bank], sdram_addr[9:0]};
                         index = find_word(key);
                         if (command == RD) begin
-                            read_at = tick + CL;
+                            read_at = tick + CL - 1;
                             read_word = index < 0 ? 16'hxxxx : word_data[index];
                         end else begin
                             if (index < 0) begin

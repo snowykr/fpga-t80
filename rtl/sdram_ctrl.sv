@@ -44,9 +44,13 @@ module sdram_ctrl #(
     endfunction
 
     // Commands/data out are sampled at posedge clk, before the controller's
-    // register updates. For READ on edge N, CL=2 data is launched after N+2
-    // and captured at N+3. Board clock distribution/phase is outside this block.
-    localparam integer READ_CAPTURE_CYCLES = 3;
+    // register updates. For a READ registered on edge N with CAS latency CL,
+    // the device drives data after edge N+CL-1 and it is valid at edge N+CL,
+    // where it is captured; it is only held for tOH after that edge. This is
+    // the zero-skew relationship. Board clock phase and I/O delay are outside
+    // this block and must be closed in timing analysis.
+    localparam integer CAS_LATENCY = 2; // Must match the mode register value.
+    localparam integer READ_CAPTURE_CYCLES = CAS_LATENCY;
     localparam integer WRITE_TO_PRE = max_cycles(T_WR_CYCLES, T_RAS_CYCLES - T_RCD_CYCLES);
     localparam integer CAPTURE_TO_PRE = max_cycles(1, T_RAS_CYCLES - T_RCD_CYCLES - READ_CAPTURE_CYCLES);
     localparam integer GAP_WIDTH = $clog2(1 + max_cycles(POWERUP_CYCLES,
@@ -57,9 +61,9 @@ module sdram_ctrl #(
     localparam logic [AGE_WIDTH-1:0] REFRESH_TRIGGER = AGE_WIDTH'(T_REFI_CYCLES - 1);
 
     // Conservative REF-to-next-REF-recovered bound (cycles):
-    // tREFI + 1 + tRCD + max(WRITE_TO_PRE, 3 + CAPTURE_TO_PRE) + 2*tRP + tRFC.
+    // tREFI + 1 + tRCD + max(WRITE_TO_PRE, CL + CAPTURE_TO_PRE) + 2*tRP + tRFC.
     // This allows one accepted transaction, its PRE, then PRE-all/REF recovery.
-    // Defaults bound this to 366 cycles = 7.32 us at 50 MHz, below 7.8 us.
+    // Defaults bound this to 365 cycles = 7.30 us at 50 MHz, below 7.8 us.
     localparam logic [3:0] CMD_DESELECT = 4'b1111;
     localparam logic [3:0] CMD_NOP      = 4'b0111;
     localparam logic [3:0] CMD_ACT      = 4'b0011;
@@ -79,8 +83,19 @@ module sdram_ctrl #(
     logic [25:0] address;
     logic [7:0] write_data;
     logic write_access;
-    logic initialized, pending, refresh_due;
+    logic pending, refresh_due, discard, cold_reset;
 
+    // Reset restarts the power-up sequence only until the first
+    // initialization has completed. After that the device holds data, so a
+    // later (warm) reset only flushes the host side: an access that was
+    // already accepted still runs to its PRE (an accepted write is never
+    // dropped and no row stays open), its response is discarded, and refresh
+    // keeps running while reset is held. `initialized` therefore has no reset
+    // and relies on its power-up value; reconfigure the FPGA to force a new
+    // SDRAM initialization.
+    logic initialized = 1'b0;
+
+    assign cold_reset = rst && !initialized;
     assign init_done = !rst && initialized;
     assign refresh_due = (refresh_age == REFRESH_TRIGGER);
     assign req_ready = init_done && state == IDLE && delay_left == 0 && !pending && !refresh_due;
@@ -93,15 +108,15 @@ module sdram_ctrl #(
     wire upper_lane = address[0];
 
     always_comb begin
-        sdram_cke = !rst;
-        {sdram_cs_n, sdram_ras_n, sdram_cas_n, sdram_we_n} = rst ? CMD_DESELECT : CMD_NOP;
+        sdram_cke = !cold_reset;
+        {sdram_cs_n, sdram_ras_n, sdram_cas_n, sdram_we_n} = cold_reset ? CMD_DESELECT : CMD_NOP;
         sdram_ba = 2'b00;
         sdram_addr = 13'b0;
         sdram_dqm = 2'b00;
         sdram_dq_out = 16'b0;
         sdram_dq_oe = 1'b0;
 
-        if (!rst && delay_left == 0) begin
+        if (!cold_reset && delay_left == 0) begin
             case (state)
                 INIT_PRE: begin
                     {sdram_cs_n, sdram_ras_n, sdram_cas_n, sdram_we_n} = CMD_PRE;
@@ -142,19 +157,24 @@ module sdram_ctrl #(
     end
 
     always_ff @(posedge clk) begin
-        if (rst) begin
+        if (cold_reset) begin
             state <= INIT_PRE;
             delay_left <= GAP_WIDTH'(POWERUP_CYCLES);
             refresh_age <= '0;
-            initialized <= 1'b0;
             pending <= 1'b0;
+            discard <= 1'b0;
             address <= '0;
             write_access <= 1'b0;
             write_data <= '0;
             rsp_rdata <= '0;
         end else begin
-            if (rsp_valid && rsp_ready)
+            if (rst) begin
                 pending <= 1'b0;
+                if (state == ACTIVATE || state == ACCESS || state == CAPTURE || state == CLOSE)
+                    discard <= 1'b1; // CLOSE below clears it on its own edge.
+            end else if (rsp_valid && rsp_ready) begin
+                pending <= 1'b0;
+            end
 
             if (!refresh_due)
                 refresh_age <= refresh_age + 1'b1;
@@ -217,7 +237,8 @@ module sdram_ctrl #(
                         delay_left <= GAP_WIDTH'(CAPTURE_TO_PRE - 1);
                     end
                     CLOSE: begin
-                        pending <= 1'b1;
+                        pending <= !rst && !discard;
+                        discard <= 1'b0;
                         state <= IDLE;
                         delay_left <= GAP_WIDTH'(T_RP_CYCLES - 1);
                     end
