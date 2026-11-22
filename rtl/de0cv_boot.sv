@@ -9,7 +9,10 @@ module de0cv_boot #(
     timeprecision 1ps;
 
     logic clk, rst;
+    // Power-up value asserts reset until two clocks have passed.
+    // verilator lint_off PROCASSINIT
     logic [1:0] reset_pipe = 2'b11;
+    // verilator lint_on PROCASSINIT
     logic cpu_m1_n, cpu_mreq_n, cpu_iorq_n, cpu_rd_n, cpu_wr_n, cpu_rfsh_n;
     logic cpu_wait_n;
     logic [15:0] cpu_addr;
@@ -38,7 +41,10 @@ module de0cv_boot #(
         .INT_n(1'b1), .NMI_n(1'b1), .BUSRQ_n(1'b1), .OUT0(1'b0),
         .M1_n(cpu_m1_n), .MREQ_n(cpu_mreq_n), .IORQ_n(cpu_iorq_n),
         .RD_n(cpu_rd_n), .WR_n(cpu_wr_n), .RFSH_n(cpu_rfsh_n),
-        .HALT_n(), .BUSAK_n(), .A(cpu_addr), .DI(cpu_di), .DO(cpu_do)
+        // verilator lint_off PINCONNECTEMPTY
+        .HALT_n(), .BUSAK_n(),
+        // verilator lint_on PINCONNECTEMPTY
+        .A(cpu_addr), .DI(cpu_di), .DO(cpu_do)
     );
     t80s_bus_adapter adapter (.*);
     boot_fabric #(.ROM_FILE(ROM_FILE)) fabric (.*);

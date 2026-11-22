@@ -70,7 +70,9 @@ module tb_peripheral_bus;
     assign sd_initialized = !rst && card_online;
     assign sd_busy = !rst && (!card_online || card_left != 0);
     assign sd_rd_ready = sd_initialized && !sd_busy;
-    assign sd_buf_data = sd_buf_addr[7:0] ^ (sd_buf_addr[8] ? 8'ha5 : 8'h00) ^ card_lba[7:0];
+    // Registered like sdhc_reader's block-RAM buffer: one clock of latency.
+    always @(posedge clk)
+        sd_buf_data <= sd_buf_addr[7:0] ^ (sd_buf_addr[8] ? 8'ha5 : 8'h00) ^ card_lba[7:0];
 
     always @(posedge clk) begin
         if (rst) begin

@@ -33,10 +33,10 @@ module sdhc_reader #(
     localparam integer ATTEMPT_W = (ACMD41_ATTEMPTS > 1) ? $clog2(ACMD41_ATTEMPTS) : 1;
     localparam integer POLL_W = (TOKEN_BYTES > 8) ? $clog2(TOKEN_BYTES) : 3;
     localparam logic [POLL_W-1:0] LAST_R1_POLL = 7;
-    localparam logic [POLL_W-1:0] LAST_TOKEN_POLL = TOKEN_BYTES - 1;
-    localparam logic [ATTEMPT_W-1:0] LAST_ATTEMPT = ACMD41_ATTEMPTS - 1;
-    localparam logic [DIV_W-1:0] INIT_DIV_RELOAD = INIT_HALF_DIV - 1;
-    localparam logic [DIV_W-1:0] READ_DIV_RELOAD = READ_HALF_DIV - 1;
+    localparam logic [POLL_W-1:0] LAST_TOKEN_POLL = POLL_W'(TOKEN_BYTES - 1);
+    localparam logic [ATTEMPT_W-1:0] LAST_ATTEMPT = ATTEMPT_W'(ACMD41_ATTEMPTS - 1);
+    localparam logic [DIV_W-1:0] INIT_DIV_RELOAD = DIV_W'(INIT_HALF_DIV - 1);
+    localparam logic [DIV_W-1:0] READ_DIV_RELOAD = DIV_W'(READ_HALF_DIV - 1);
 
     typedef enum logic [3:0] {
         ST_STARTUP, ST_SELECT, ST_SEND, ST_R1, ST_EXT, ST_TOKEN, ST_DATA,
@@ -56,7 +56,8 @@ module sdhc_reader #(
     logic read_ok;
 
     logic [47:0] command_frame;
-    logic [31:0] ext_response, ext_with_byte;
+    logic [23:0] ext_response; // Only the first three bytes need storing.
+    logic [31:0] ext_with_byte;
     logic [3:0] startup_index;
     logic [2:0] command_index;
     logic [1:0] ext_index;
@@ -79,13 +80,14 @@ module sdhc_reader #(
     endfunction
 
     // Requests are accepted once on rd_valid && rd_ready. A completed sector
-    // stays valid until the next acceptance or reset; buffer reads are async.
+    // stays valid until the next acceptance or reset. The buffer read is
+    // registered so the array can use a block RAM: buf_data shows the byte
+    // at the buf_addr sampled on the previous clock edge.
     // Errors stick until reset (init error) or next acceptance (read error).
     // To retry CMD17, reissue a request once ready; the card stays initialized.
     assign rd_ready = !rst && (state == ST_READY);
     assign busy = !rst && (state != ST_READY) && (state != ST_INIT_FAILED);
-    assign buf_data = sector[buf_addr];
-    assign ext_with_byte = {ext_response[23:0], rx_byte};
+    assign ext_with_byte = {ext_response, rx_byte};
     assign div_reload = initialized ? READ_DIV_RELOAD : INIT_DIV_RELOAD;
 
     assign transfer = (state == ST_STARTUP) || (state == ST_SEND) ||
@@ -142,6 +144,10 @@ module sdhc_reader #(
         if (!rst && (state == ST_DATA) && byte_done)
             sector[data_index] <= rx_byte;
     end
+
+    // Registered read: buf_data reflects buf_addr from the previous edge.
+    always_ff @(posedge clk)
+        buf_data <= sector[buf_addr];
 
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -247,7 +253,7 @@ module sdhc_reader #(
                 end
 
                 ST_EXT: if (byte_done) begin
-                    ext_response <= ext_with_byte;
+                    ext_response <= ext_with_byte[23:0];
                     ext_index <= ext_index + 1'b1;
                     if (ext_index == 2'd3) begin
                         state <= ST_RELEASE;

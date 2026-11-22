@@ -27,10 +27,21 @@ module boot_fabric #(
     logic       decode_known;
     logic       rom_selected, ram_selected, led_selected;
     logic       ram_write, led_write;
+    // The response byte comes from one of three registers, all loaded only on
+    // acceptance: the ROM and RAM read registers (block-RAM output registers)
+    // or a small register for 00/FF/LED results.
+    typedef enum logic [1:0] {RSP_FIXED, RSP_ROM, RSP_RAM} rsp_src_t;
+    rsp_src_t   rsp_src;
+    logic [7:0] rom_q, ram_q, fixed_q;
 
+    // Synthesis leaves ROM words that the image does not set at zero. The
+    // simulation-only loop gives the same contents instead of X. Keeping the
+    // loop out of synthesis avoids tools that apply it after $readmemh.
     initial begin
+`ifndef SYNTHESIS
         for (int i = 0; i < 4096; i++)
             rom[i] = 8'h00;
+`endif
         $readmemh(ROM_FILE, rom);
     end
 
@@ -56,10 +67,31 @@ module boot_fabric #(
     assign ram_write = accept && ram_selected && req_write;
     assign led_write = accept && led_selected && req_write;
 
+    // Synchronous reads with a plain enable and no reset or bypass mux, so each
+    // array can use a block RAM read port. Reads never coincide with a write.
+    always_ff @(posedge clk) begin
+        if (accept && !req_write)
+            rom_q <= rom[req_addr[11:0]];
+    end
+
     always_ff @(posedge clk) begin
         if (ram_write)
             ram[req_addr[11:0]] <= req_wdata;
+        if (accept && !req_write)
+            ram_q <= ram[req_addr[11:0]];
+    end
 
+    // Every mux input is a register that changes only on an accept edge, and no
+    // accept can occur while a response is pending, so rsp_rdata stays stable.
+    always_comb begin
+        case (rsp_src)
+            RSP_ROM: rsp_rdata = rom_q;
+            RSP_RAM: rsp_rdata = ram_q;
+            default: rsp_rdata = fixed_q;
+        endcase
+    end
+
+    always_ff @(posedge clk) begin
         if (rst) begin
             pending <= 1'b0;
             leds <= 8'h00;
@@ -68,20 +100,21 @@ module boot_fabric #(
             // Neither live request pins nor response stalls can repeat the write.
             pending <= 1'b1;
             rsp_error <= 1'b0;
-            rsp_rdata <= 8'h00;
+            rsp_src <= RSP_FIXED;
+            fixed_q <= 8'h00;
             if (rom_selected && !req_write)
-                rsp_rdata <= rom[req_addr[11:0]];
+                rsp_src <= RSP_ROM;
             else if (ram_selected) begin
                 if (!req_write)
-                    rsp_rdata <= ram[req_addr[11:0]];
+                    rsp_src <= RSP_RAM;
             end else if (led_selected) begin
                 if (led_write)
                     leds <= req_wdata;
                 else
-                    rsp_rdata <= leds;
+                    fixed_q <= leds;
             end else begin
                 rsp_error <= 1'b1;
-                rsp_rdata <= 8'hFF;
+                fixed_q <= 8'hFF;
             end
         end else if (rsp_valid && rsp_ready) begin
             pending <= 1'b0;

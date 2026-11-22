@@ -31,7 +31,11 @@ module memory_system #(
     logic sdram_req_valid, sdram_req_ready, sdram_req_write;
     logic [25:0] sdram_req_addr;
     logic [7:0] sdram_req_wdata, sdram_rsp_rdata;
-    logic sdram_rsp_valid, sdram_rsp_ready, sdram_init_done;
+    logic sdram_rsp_valid, sdram_rsp_ready;
+    // Observed by benches only: sdram_req_ready already includes initialization.
+    // verilator lint_off UNUSEDSIGNAL
+    logic sdram_init_done;
+    // verilator lint_on UNUSEDSIGNAL
 
     logic sd_rd_valid, sd_rd_ready;
     logic [31:0] sd_rd_lba;

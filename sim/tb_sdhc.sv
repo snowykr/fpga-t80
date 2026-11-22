@@ -115,7 +115,7 @@ module tb_sdhc;
         if (success) begin
             for (int i = 0; i < 512; i++) begin
                 buf_addr = 9'(i);
-                #1;
+                @(negedge clk); // Registered read: one clock of latency.
                 if (sector_valid !== 1'b1 || buf_data !== card.payload(block_number, i))
                     $fatal(1, "LBA %h byte %0d: got %h expected %h",
                            block_number, i, buf_data, card.payload(block_number, i));

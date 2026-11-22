@@ -1,6 +1,6 @@
 IVERILOG ?= iverilog
 VVP ?= vvp
-T80S_NETLIST ?= build/t80-eval/t80s-1364.v
+T80S_NETLIST ?= build/t80-netlist/t80s-1364.v
 T80_REV := f7f776b54d67dcd6b19d3b97027dfbc6db6f14f4
 T80_SOURCE := build/t80-eval/upstream
 QUARTUS_SH ?= quartus_sh
@@ -68,6 +68,23 @@ prepare-t80:
 		test "$$(git -C "$(T80_SOURCE)" rev-parse HEAD)" = "$(T80_REV)" && \
 		test -z "$$(git -C "$(T80_SOURCE)" status --porcelain --untracked-files=no)" || \
 		{ echo "Expected an unmodified T80 checkout at $(T80_SOURCE) ($(T80_REV))" >&2; exit 1; }
+
+# Reproducible T80s simulation netlist (needs Docker): GHDL 5.0.1 from a
+# digest-pinned Debian image at a fixed snapshot.debian.org timestamp.
+.PHONY: t80s-netlist lint synth-proxy
+t80s-netlist: prepare-t80
+	scripts/gen_t80s_netlist.sh $(T80_SOURCE) build/t80-netlist/t80s-1364.v
+
+build/t80-netlist/t80s-1364.v:
+	@echo "$@ is missing: run 'make t80s-netlist' (needs Docker) or pass T80S_NETLIST=<path>." >&2; exit 1
+
+# lint and synth-proxy run the pinned OSS CAD Suite (fetched into build/tools/)
+# in Docker. synth-proxy is open-source Yosys evidence, not Quartus evidence.
+lint:
+	scripts/lint.sh
+
+synth-proxy: prepare-t80
+	scripts/synth_proxy.sh
 
 quartus-boot: prepare-t80
 	$(MAKE) -C quartus -f ../Makefile compile-de0cv-boot

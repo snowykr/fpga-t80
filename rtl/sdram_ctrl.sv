@@ -93,7 +93,9 @@ module sdram_ctrl #(
     // keeps running while reset is held. `initialized` therefore has no reset
     // and relies on its power-up value; reconfigure the FPGA to force a new
     // SDRAM initialization.
+    // verilator lint_off PROCASSINIT
     logic initialized = 1'b0;
+    // verilator lint_on PROCASSINIT
 
     assign cold_reset = rst && !initialized;
     assign init_done = !rst && initialized;
