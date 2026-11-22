@@ -15,7 +15,8 @@ endif
 run_bench = $(if $(WAVES),mkdir -p build/waves && )$(if $(2),cd $(2) && )$(VVP) \
 	$(if $(2),../)build/$(1).vvp$(if $(WAVES), $(if $(filter fst,$(WAVES)),-fst )+dumpfile=$(if $(2),../)build/waves/$(1).$(WAVES))
 
-.PHONY: sim sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter sim-t80s-boot sim-t80s-system sim-de0cv-boot prepare-t80 quartus-boot
+.PHONY: sim sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter sim-t80s-boot sim-t80s-system \
+ sim-t80s-interrupt sim-de0cv-boot sim-t80s roms check-roms prepare-t80 quartus-boot
 sim: sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter
 
 sim-boot: build/tb_boot.vvp rom/boot.hex
@@ -38,6 +39,22 @@ sim-t80s-boot: build/tb_t80s_boot.vvp rom/boot.hex
 
 sim-t80s-system: build/tb_t80s_system.vvp rom/sector_copy.hex
 	$(call run_bench,tb_t80s_system)
+
+sim-t80s-interrupt: build/tb_t80s_interrupt.vvp rom/interrupt.hex
+	$(call run_bench,tb_t80s_interrupt)
+
+# Every bench that needs the generated T80s netlist.
+sim-t80s: sim-t80s-boot sim-t80s-system sim-t80s-interrupt sim-de0cv-boot
+
+# ROM sources are rom/*.asm. Both targets need Docker for the pinned z80asm.
+# boot.hex and sector_copy.hex stay hand-commented; only their bytes are checked.
+ASM_ROM ?= python3 -I scripts/asm_rom.py
+roms:
+	$(ASM_ROM) build rom/interrupt.asm rom/interrupt.hex
+check-roms:
+	$(ASM_ROM) check rom/boot.asm rom/boot.hex
+	$(ASM_ROM) check rom/sector_copy.asm rom/sector_copy.hex
+	$(ASM_ROM) check rom/interrupt.asm rom/interrupt.hex
 
 sim-de0cv-boot: build/tb_de0cv_boot.vvp rom/boot.hex
 	$(call run_bench,tb_de0cv_boot,quartus)
@@ -64,6 +81,7 @@ build/tb_t80s_system.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabri
  rtl/memory_system.sv rtl/sdram_ctrl.sv rtl/sdhc_reader.sv sim/sdram_model.sv sim/sdhc_model.sv sim/tb_t80s_system.sv
 build/tb_peripheral_bus.vvp: rtl/boot_fabric.sv rtl/peripheral_bus.sv sim/tb_peripheral_bus.sv
 build/tb_t80s_boot.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv sim/tb_t80s_boot.sv
+build/tb_t80s_interrupt.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv sim/tb_t80s_interrupt.sv
 build/tb_t80s_adapter.vvp: rtl/t80s_bus_adapter.sv sim/tb_t80s_adapter.sv
 build/tb_boot.vvp: rtl/boot_fabric.sv sim/tb_boot.sv
 build/tb_sdram.vvp: rtl/sdram_ctrl.sv sim/sdram_model.sv sim/tb_sdram.sv
