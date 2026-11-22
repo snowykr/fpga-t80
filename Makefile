@@ -4,33 +4,43 @@ T80S_NETLIST ?= build/t80-eval/t80s-1364.v
 T80_REV := f7f776b54d67dcd6b19d3b97027dfbc6db6f14f4
 T80_SOURCE := build/t80-eval/upstream
 QUARTUS_SH ?= quartus_sh
+# WAVES=vcd or WAVES=fst also writes build/waves/<bench>.<ext> for GTKWave.
+WAVES ?=
+
+ifneq ($(filter-out vcd fst,$(WAVES)),)
+$(error WAVES must be empty, vcd, or fst)
+endif
+
+# $(call run_bench,<bench>[,<run directory below the repository root>])
+run_bench = $(if $(WAVES),mkdir -p build/waves && )$(if $(2),cd $(2) && )$(VVP) \
+	$(if $(2),../)build/$(1).vvp$(if $(WAVES), $(if $(filter fst,$(WAVES)),-fst )+dumpfile=$(if $(2),../)build/waves/$(1).$(WAVES))
 
 .PHONY: sim sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter sim-t80s-boot sim-t80s-system sim-de0cv-boot prepare-t80 quartus-boot
 sim: sim-boot sim-sdram sim-sdhc sim-peripheral-bus sim-t80s-adapter
 
 sim-boot: build/tb_boot.vvp rom/boot.hex
-	$(VVP) build/tb_boot.vvp
+	$(call run_bench,tb_boot)
 
 sim-sdram: build/tb_sdram.vvp
-	$(VVP) build/tb_sdram.vvp
+	$(call run_bench,tb_sdram)
 
 sim-sdhc: build/tb_sdhc.vvp
-	$(VVP) build/tb_sdhc.vvp
+	$(call run_bench,tb_sdhc)
 
 sim-peripheral-bus: build/tb_peripheral_bus.vvp rom/boot.hex
-	$(VVP) build/tb_peripheral_bus.vvp
+	$(call run_bench,tb_peripheral_bus)
 
 sim-t80s-adapter: build/tb_t80s_adapter.vvp
-	$(VVP) build/tb_t80s_adapter.vvp
+	$(call run_bench,tb_t80s_adapter)
 
 sim-t80s-boot: build/tb_t80s_boot.vvp rom/boot.hex
-	$(VVP) build/tb_t80s_boot.vvp
+	$(call run_bench,tb_t80s_boot)
 
 sim-t80s-system: build/tb_t80s_system.vvp rom/sector_copy.hex
-	$(VVP) build/tb_t80s_system.vvp
+	$(call run_bench,tb_t80s_system)
 
 sim-de0cv-boot: build/tb_de0cv_boot.vvp rom/boot.hex
-	cd quartus && $(VVP) ../build/tb_de0cv_boot.vvp
+	$(call run_bench,tb_de0cv_boot,quartus)
 
 prepare-t80:
 	@if test ! -e "$(T80_SOURCE)"; then \
@@ -59,6 +69,7 @@ build/tb_boot.vvp: rtl/boot_fabric.sv sim/tb_boot.sv
 build/tb_sdram.vvp: rtl/sdram_ctrl.sv sim/sdram_model.sv sim/tb_sdram.sv
 build/tb_sdhc.vvp: rtl/sdhc_reader.sv sim/sdhc_model.sv sim/tb_sdhc.sv
 
-build/%.vvp:
+# wave_dump is an extra root that stays idle unless +dumpfile=<path> is given.
+build/%.vvp: sim/wave_dump.sv
 	mkdir -p $(@D)
-	$(IVERILOG) -g2012 -Wall -s $* -o $@ $^
+	$(IVERILOG) -g2012 -Wall -s $* -s wave_dump -o $@ $^
