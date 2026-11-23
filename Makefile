@@ -72,14 +72,16 @@ prepare-t80:
 		test -z "$$(git -C "$(T80_SOURCE)" status --porcelain --untracked-files=no)" || \
 		{ echo "Expected an unmodified T80 checkout at $(T80_SOURCE) ($(T80_REV))" >&2; exit 1; }
 
-# Reproducible T80s simulation netlist (needs Docker): GHDL 5.0.1 from a
-# digest-pinned Debian image at a fixed snapshot.debian.org timestamp.
+# T80s simulation netlist. By default (needs Docker) it is reproducible: GHDL
+# 5.0.1 from a digest-pinned Debian image at a fixed snapshot.debian.org
+# timestamp. GHDL=<command> uses an installed GHDL instead, without Docker.
+GHDL ?=
 .PHONY: t80s-netlist lint synth-proxy
 t80s-netlist: prepare-t80
-	scripts/gen_t80s_netlist.sh $(T80_SOURCE) build/t80-netlist/t80s-1364.v
+	T80_NETLIST_GHDL="$(GHDL)" scripts/gen_t80s_netlist.sh $(T80_SOURCE) build/t80-netlist/t80s-1364.v
 
 build/t80-netlist/t80s-1364.v:
-	@echo "$@ is missing: run 'make t80s-netlist' (needs Docker) or pass T80S_NETLIST=<path>." >&2; exit 1
+	@echo "$@ is missing: run 'make t80s-netlist' (needs Docker), 'make t80s-netlist GHDL=ghdl' (installed GHDL), or pass T80S_NETLIST=<path>." >&2; exit 1
 
 # lint and synth-proxy run the pinned OSS CAD Suite (fetched into build/tools/)
 # in Docker. synth-proxy is open-source Yosys evidence, not Quartus evidence.

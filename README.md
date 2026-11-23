@@ -48,10 +48,11 @@ vvp tb_sdram.vvp +dumpfile=tb_sdram.vcd
 
 ### Benches that run the CPU
 
-Icarus Verilog cannot read VHDL, so these benches use a Verilog netlist of T80 generated with GHDL. Generating it needs Docker:
+Icarus Verilog cannot read VHDL, so these benches use a Verilog netlist of T80 generated with GHDL. Use an installed GHDL (the lab's Cygwin environment has one), or Docker for a pinned GHDL 5.0.1:
 
 ```sh
-make t80s-netlist             # writes build/t80-netlist/t80s-1364.v
+make t80s-netlist GHDL=ghdl   # installed GHDL; writes build/t80-netlist/t80s-1364.v
+make t80s-netlist             # or: pinned GHDL in Docker, same output path
 make sim-t80s                 # five benches, about one minute
 ```
 

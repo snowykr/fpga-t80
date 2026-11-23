@@ -10,8 +10,14 @@
 # the base image is pinned by index digest and apt reads a fixed
 # snapshot.debian.org timestamp, so the GHDL package set does not drift.
 #
-# Environment overrides (for reviewing a toolchain change, not normal use):
+# Environment:
+#   T80_NETLIST_GHDL      a GHDL command to run directly instead of Docker,
+#                         for example "ghdl" in a Cygwin installation that
+#                         ships it. Any version with --synth is accepted, so
+#                         the result is not the pinned, reproducible netlist;
+#                         run the sim-t80s benches to qualify it.
 #   T80_NETLIST_PLATFORM  docker platform, default linux/<docker server arch>
+#                         (for reviewing a toolchain change, not normal use)
 set -euo pipefail
 
 T80_REV=f7f776b54d67dcd6b19d3b97027dfbc6db6f14f4
@@ -27,7 +33,8 @@ log() { echo "gen_t80s_netlist: $*" >&2; }
 upstream_arg=$1
 output_arg=$2
 
-for tool in git docker; do
+local_ghdl=${T80_NETLIST_GHDL:-}
+for tool in git "${local_ghdl:-docker}"; do
     command -v "$tool" >/dev/null 2>&1 || die "'$tool' is not on PATH"
 done
 if command -v sha256sum >/dev/null 2>&1; then
@@ -111,76 +118,92 @@ changed=$(diff "$upstream/T80.vhd" "$work/src/T80.vhd" | grep -c '^[<>]' || true
 grep -q -E '^[[:space:]]*arithmetic_unit : T80_ALU$' "$work/src/T80.vhd" ||
     die "instance rename did not apply"
 
-# --- Toolchain image: pinned base digest + pinned Debian snapshot.
-server_arch=$(docker version --format '{{.Server.Arch}}') ||
-    die "cannot reach the Docker daemon"
-platform=${T80_NETLIST_PLATFORM:-linux/$server_arch}
-case "$platform" in
-    linux/amd64|linux/arm64) ;;
-    *) die "unsupported platform '$platform' (use linux/amd64 or linux/arm64)" ;;
-esac
-image="fpga-t80-ghdl:${GHDL_VERSION}-${DEBIAN_SNAPSHOT}-${platform//\//-}"
-inspect_format='{{index .Config.Labels "fpga-t80.base"}} {{index .Config.Labels "fpga-t80.snapshot"}} {{.Os}}/{{.Architecture}}'
-image_expected="$BASE_IMAGE $DEBIAN_SNAPSHOT $platform"
-image_found=$(docker image inspect --format "$inspect_format" "$image" 2>/dev/null || true)
-if [ "$image_found" != "$image_expected" ]; then
-    [ -z "$image_found" ] ||
-        die "existing image $image is '$image_found', expected '$image_expected'; remove it and rerun"
-    log "creating $image from $BASE_IMAGE ($platform) with snapshot $DEBIAN_SNAPSHOT"
-    # docker create/commit, not docker build: the legacy builder ignores
-    # --platform and would silently reuse a cached native base image.
-    install_script="rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list
-printf '%s\n' 'Types: deb' \
-  'URIs: http://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT' \
-  'Suites: trixie' 'Components: main' \
-  'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
-  > /etc/apt/sources.list.d/snapshot.sources
-apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ghdl-llvm
-rm -rf /var/lib/apt/lists/*"
-    cid=$(docker create --platform "$platform" "$BASE_IMAGE" sh -eu -c "$install_script") ||
-        die "cannot create a container from $BASE_IMAGE"
-    if ! docker start -a "$cid" >&2; then
-        docker rm -f "$cid" >/dev/null 2>&1 || true
-        die "installing ghdl-llvm from snapshot $DEBIAN_SNAPSHOT failed"
-    fi
-    docker commit \
-        --change "LABEL fpga-t80.base=$BASE_IMAGE fpga-t80.snapshot=$DEBIAN_SNAPSHOT" \
-        --change 'CMD ["/bin/sh"]' "$cid" "$image" >/dev/null || {
-        docker rm -f "$cid" >/dev/null 2>&1 || true
-        die "docker commit of $image failed"
-    }
-    docker rm "$cid" >/dev/null
-    image_found=$(docker image inspect --format "$inspect_format" "$image") ||
-        die "cannot inspect $image"
-    [ "$image_found" = "$image_expected" ] ||
-        die "created image $image is '$image_found', expected '$image_expected'"
-fi
-image_id=$(docker image inspect --format '{{.Id}}' "$image") || die "cannot inspect $image"
-
-# --- Analyze and synthesize, offline, as the invoking user.
-docker run --rm --platform "$platform" --network none --read-only \
-    --tmpfs /tmp --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -v "$work:/work" -w /work "$image" sh -eu -c '
-        expected=$1
-        arch=$(dpkg --print-architecture)
-        [ "$arch" = "$2" ] ||
-            { echo "container architecture is $arch, expected $2" >&2; exit 1; }
-        ghdl --version > ghdl-version.txt
-        head -n 1 ghdl-version.txt | grep -q "^GHDL $expected " ||
-            { echo "unexpected GHDL version: $(head -n 1 ghdl-version.txt)" >&2; exit 1; }
-        grep -q "llvm" ghdl-version.txt ||
-            { echo "GHDL is not the LLVM backend" >&2; exit 1; }
-        dpkg-query -W -f "\${Package} \${Version} \${Architecture}\n" ghdl-llvm >> ghdl-version.txt
-        cd src
-        ghdl -a --std=08 -fsynopsys --workdir=../obj T80_Pack.vhd T80_ALU.vhd \
-            T80_MCode.vhd T80_Reg.vhd T80.vhd T80s.vhd
-        ghdl --synth --std=08 -fsynopsys --workdir=../obj --out=verilog T80s \
-            > ../t80s.raw.v
-    ' sh "$GHDL_VERSION" "${platform#linux/}" 2> "$work/ghdl.log" || {
+if [ -n "$local_ghdl" ]; then
+    # --- Local GHDL. Only paths relative to the scratch directory are used,
+    # so a wrapper that exposes just the current directory also works.
+    (
+        cd "$work"
+        "$local_ghdl" --version > ghdl-version.txt
+        "$local_ghdl" -a --std=08 -fsynopsys --workdir=obj src/T80_Pack.vhd \
+            src/T80_ALU.vhd src/T80_MCode.vhd src/T80_Reg.vhd src/T80.vhd src/T80s.vhd
+        "$local_ghdl" --synth --std=08 -fsynopsys --workdir=obj --out=verilog T80s \
+            > t80s.raw.v
+    ) 2> "$work/ghdl.log" || {
         cat "$work/ghdl.log" >&2
         die "GHDL analysis/synthesis failed (log: $work/ghdl.log)"
     }
+else
+    # --- Toolchain image: pinned base digest + pinned Debian snapshot.
+    server_arch=$(docker version --format '{{.Server.Arch}}') ||
+        die "cannot reach the Docker daemon"
+    platform=${T80_NETLIST_PLATFORM:-linux/$server_arch}
+    case "$platform" in
+        linux/amd64|linux/arm64) ;;
+        *) die "unsupported platform '$platform' (use linux/amd64 or linux/arm64)" ;;
+    esac
+    image="fpga-t80-ghdl:${GHDL_VERSION}-${DEBIAN_SNAPSHOT}-${platform//\//-}"
+    inspect_format='{{index .Config.Labels "fpga-t80.base"}} {{index .Config.Labels "fpga-t80.snapshot"}} {{.Os}}/{{.Architecture}}'
+    image_expected="$BASE_IMAGE $DEBIAN_SNAPSHOT $platform"
+    image_found=$(docker image inspect --format "$inspect_format" "$image" 2>/dev/null || true)
+    if [ "$image_found" != "$image_expected" ]; then
+        [ -z "$image_found" ] ||
+            die "existing image $image is '$image_found', expected '$image_expected'; remove it and rerun"
+        log "creating $image from $BASE_IMAGE ($platform) with snapshot $DEBIAN_SNAPSHOT"
+        # docker create/commit, not docker build: the legacy builder ignores
+        # --platform and would silently reuse a cached native base image.
+        install_script="rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list
+    printf '%s\n' 'Types: deb' \
+      'URIs: http://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT' \
+      'Suites: trixie' 'Components: main' \
+      'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
+      > /etc/apt/sources.list.d/snapshot.sources
+    apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=3 update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ghdl-llvm
+    rm -rf /var/lib/apt/lists/*"
+        cid=$(docker create --platform "$platform" "$BASE_IMAGE" sh -eu -c "$install_script") ||
+            die "cannot create a container from $BASE_IMAGE"
+        if ! docker start -a "$cid" >&2; then
+            docker rm -f "$cid" >/dev/null 2>&1 || true
+            die "installing ghdl-llvm from snapshot $DEBIAN_SNAPSHOT failed"
+        fi
+        docker commit \
+            --change "LABEL fpga-t80.base=$BASE_IMAGE fpga-t80.snapshot=$DEBIAN_SNAPSHOT" \
+            --change 'CMD ["/bin/sh"]' "$cid" "$image" >/dev/null || {
+            docker rm -f "$cid" >/dev/null 2>&1 || true
+            die "docker commit of $image failed"
+        }
+        docker rm "$cid" >/dev/null
+        image_found=$(docker image inspect --format "$inspect_format" "$image") ||
+            die "cannot inspect $image"
+        [ "$image_found" = "$image_expected" ] ||
+            die "created image $image is '$image_found', expected '$image_expected'"
+    fi
+    image_id=$(docker image inspect --format '{{.Id}}' "$image") || die "cannot inspect $image"
+
+    # --- Analyze and synthesize, offline, as the invoking user.
+    docker run --rm --platform "$platform" --network none --read-only \
+        --tmpfs /tmp --user "$(id -u):$(id -g)" -e HOME=/tmp \
+        -v "$work:/work" -w /work "$image" sh -eu -c '
+            expected=$1
+            arch=$(dpkg --print-architecture)
+            [ "$arch" = "$2" ] ||
+                { echo "container architecture is $arch, expected $2" >&2; exit 1; }
+            ghdl --version > ghdl-version.txt
+            head -n 1 ghdl-version.txt | grep -q "^GHDL $expected " ||
+                { echo "unexpected GHDL version: $(head -n 1 ghdl-version.txt)" >&2; exit 1; }
+            grep -q "llvm" ghdl-version.txt ||
+                { echo "GHDL is not the LLVM backend" >&2; exit 1; }
+            dpkg-query -W -f "\${Package} \${Version} \${Architecture}\n" ghdl-llvm >> ghdl-version.txt
+            cd src
+            ghdl -a --std=08 -fsynopsys --workdir=../obj T80_Pack.vhd T80_ALU.vhd \
+                T80_MCode.vhd T80_Reg.vhd T80.vhd T80s.vhd
+            ghdl --synth --std=08 -fsynopsys --workdir=../obj --out=verilog T80s \
+                > ../t80s.raw.v
+        ' sh "$GHDL_VERSION" "${platform#linux/}" 2> "$work/ghdl.log" || {
+            cat "$work/ghdl.log" >&2
+            die "GHDL analysis/synthesis failed (log: $work/ghdl.log)"
+        }
+fi
 
 raw="$work/t80s.raw.v"
 [ -s "$raw" ] || die "GHDL produced an empty netlist"
@@ -202,7 +225,11 @@ mv -f "$tmp" "$output"
 trap - EXIT
 
 log "toolchain: $(head -n 1 "$work/ghdl-version.txt")"
-log "package:   $(tail -n 1 "$work/ghdl-version.txt")"
-log "image:     $image ($image_id)"
+if [ -n "$local_ghdl" ]; then
+    log "local GHDL '$local_ghdl': not the pinned toolchain; qualify with 'make sim-t80s'"
+else
+    log "package:   $(tail -n 1 "$work/ghdl-version.txt")"
+    log "image:     $image ($image_id)"
+fi
 log "raw sha256:     $(sha256 "$raw")  $raw"
 log "wrapped sha256: $(sha256 "$output")  $output"
