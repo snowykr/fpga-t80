@@ -17,6 +17,8 @@ output_files/
 *.smsg
 *.done
 *.qsf.bak
+c5_pin_model_dump.txt
+/hdl-build/
 
 # Generated FPGA programming files and archives
 *.sof

@@ -17,18 +17,18 @@ The memory map, I/O ports, bus handshake and controller contracts are in [AGENTS
 
 ## Status
 
-Everything below has been checked in simulation only. Nothing has been compiled with Quartus or run on a board yet.
+Checked in simulation and compiled with Quartus. Nothing has been run on a board yet.
 
 - Ten self-checking benches pass with Icarus Verilog 11.0, 12.0 and 13.0.
 - The integrated diagnostic reads one sector from the SD card model, copies it to the SDRAM model and compares all 512 bytes.
-- An open-source Cyclone V mapping (Yosys) places the ROM, RAM and sector buffer in block RAM. That is an estimate, not a Quartus result.
+- Quartus Prime Lite 25.1 compiles both board projects for the DE0-CV device: the full system uses 1,317 ALMs and 11 block RAMs, every pin is on its assigned location, and the internal 50 MHz paths meet timing with more than 4 ns of setup slack. The SDRAM and SD pins have no timing constraints yet, so that says nothing about them.
 - The SDRAM clock phase and the external SDRAM timing constraints are not decided. They need the part number printed on the board's SDRAM chip (U7).
 
 ## Simulation
 
 Needs [Icarus Verilog](https://steveicarus.github.io/iverilog/) 11 or newer and GNU Make.
 
-- **Windows:** the Icarus Verilog installer for Windows also installs GTKWave. `make` needs a Unix-style shell such as MSYS2 (`pacman -S make`). Without one, run a bench by hand as shown below. Nothing here has been tried on Windows itself; only the Icarus versions were checked, on Linux and macOS.
+- **Windows:** the Icarus Verilog installer for Windows also installs GTKWave. `make` needs a Unix-style shell such as Cygwin or MSYS2. Without one, run a bench by hand as shown below. Nothing here has been tried on Windows itself; only the Icarus versions were checked, on Linux and macOS.
 - **macOS:** `brew install icarus-verilog`.
 
 ```sh
@@ -73,7 +73,25 @@ make quartus-boot             # CPU + ROM/RAM + LEDs
 make quartus-system           # adds SDRAM and microSD
 ```
 
-Both targets run `quartus_sh --flow compile` in `quartus/` and never program the board. The projects can also be opened in the Quartus GUI (`quartus/de0cv_boot.qpf`, `quartus/de0cv_system.qpf`) after `make prepare-t80`. They need Cyclone V device support.
+Both targets run `quartus_sh --flow compile` in `quartus/`, check the fitted pins against the QSF, and never program the board. Without a native Quartus (for example on a Mac), `scripts/quartus_docker.sh` runs Quartus Prime Lite for Linux from a local Docker image; see the comment at the top of that script. The projects can also be opened in the Quartus GUI (`quartus/de0cv_boot.qpf`, `quartus/de0cv_system.qpf`) after `make prepare-t80`. They need Cyclone V device support.
+
+### With the lab's `hdl` tool
+
+The Cygwin `hdl` driver can build the same top level. Work in a new directory one level below the repository root, because `hdl compile` creates its own project files (in `quartus/` it would overwrite the tracked ones):
+
+```sh
+make prepare-t80
+mkdir hdl-build && cd hdl-build
+hdl compile PROJECT=de0cv_system CLOCK=CLOCK_50 RESET=KEY0:key0 \
+    ../rtl/boot_fabric.sv ../rtl/peripheral_bus.sv ../rtl/sdram_ctrl.sv \
+    ../rtl/sdhc_reader.sv ../rtl/memory_system.sv ../rtl/t80s_bus_adapter.sv \
+    ../rtl/de0cv_system.sv ../build/t80-eval/upstream/T80_Pack.vhd \
+    ../build/t80-eval/upstream/T80_ALU.vhd ../build/t80-eval/upstream/T80_MCode.vhd \
+    ../build/t80-eval/upstream/T80_Reg.vhd ../build/t80-eval/upstream/T80.vhd \
+    ../build/t80-eval/upstream/T80s.vhd
+```
+
+This was checked with a macOS port of the `hdl` scripts, not on Windows. That flow has no timing constraint file, so its timing report assumes a 1 ns clock and shows failed setup; its Fmax figure (82 MHz) is the meaningful number.
 
 Read "Verification and hardware safety" in [AGENTS.md](AGENTS.md) before programming a board. In short: check fitting and timing first, load a volatile `.sof` only, and use an expendable SD card.
 

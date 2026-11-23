@@ -89,9 +89,12 @@ lint:
 synth-proxy: prepare-t80
 	scripts/synth_proxy.sh
 
-# Compile only: neither target programs hardware.
+# Compile only: neither target programs hardware. Without a native Quartus,
+# pass QUARTUS_SH="../scripts/quartus_docker.sh quartus_sh" (see that script).
+# The pin check fails when the fitter did not honour a QSF pin assignment.
 quartus-boot quartus-system: quartus-%: prepare-t80
 	cd quartus && $(QUARTUS_SH) --flow compile de0cv_$*
+	python3 scripts/check_quartus_pins.py quartus/de0cv_$*.qsf quartus/output_files/de0cv_$*.pin
 
 build/tb_de0cv_boot.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/de0cv_boot.sv sim/tb_de0cv_boot.sv
 build/tb_de0cv_system.vvp: $(T80S_NETLIST) rtl/t80s_bus_adapter.sv rtl/boot_fabric.sv rtl/peripheral_bus.sv \

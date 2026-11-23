@@ -20,14 +20,18 @@ set_global_assignment -name VHDL_FILE ../build/t80-eval/upstream/T80s.vhd
 
 set_location_assignment PIN_M9 -to CLOCK_50
 set_location_assignment PIN_U7 -to KEY0
-set_location_assignment PIN_AA2 -to {LEDR[0]}
-set_location_assignment PIN_AA1 -to {LEDR[1]}
-set_location_assignment PIN_W2 -to {LEDR[2]}
-set_location_assignment PIN_Y3 -to {LEDR[3]}
-set_location_assignment PIN_N2 -to {LEDR[4]}
-set_location_assignment PIN_N1 -to {LEDR[5]}
-set_location_assignment PIN_U2 -to {LEDR[6]}
-set_location_assignment PIN_U1 -to {LEDR[7]}
+set_location_assignment PIN_AA2 -to LEDR[0]
+set_location_assignment PIN_AA1 -to LEDR[1]
+set_location_assignment PIN_W2 -to LEDR[2]
+set_location_assignment PIN_Y3 -to LEDR[3]
+set_location_assignment PIN_N2 -to LEDR[4]
+set_location_assignment PIN_N1 -to LEDR[5]
+set_location_assignment PIN_U2 -to LEDR[6]
+set_location_assignment PIN_U1 -to LEDR[7]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK_50
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to KEY0
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to {LEDR[*]}
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LEDR[*]
+
+# Tool-written settings, kept here so a compile does not modify this file.
+set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS_NO_OUTPUT_GND "AS INPUT TRI-STATED"
