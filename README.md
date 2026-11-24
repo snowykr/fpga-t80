@@ -17,12 +17,13 @@ The memory map, I/O ports, bus handshake and controller contracts are in [AGENTS
 
 ## Status
 
-Checked in simulation and compiled with Quartus. Nothing has been run on a board yet.
+Checked in simulation, compiled with Quartus, and first tried on one DE0-CV board on 2026-11-24.
 
-- Ten self-checking benches pass with Icarus Verilog 11.0, 12.0 and 13.0.
+- Eleven self-checking benches pass with Icarus Verilog 13.0; all but the newest (`sim-de0cv-diag`) were also run with 11.0 and 12.0.
 - The integrated diagnostic reads one sector from the SD card model, copies it to the SDRAM model and compares all 512 bytes.
 - Quartus Prime Lite 25.1 compiles both board projects for the DE0-CV device: the full system uses 1,317 ALMs and 11 block RAMs, every pin is on its assigned location, and the internal 50 MHz paths meet timing with more than 4 ns of setup slack. The SDRAM and SD pins have no timing constraints yet, so that says nothing about them.
-- The SDRAM clock phase and the external SDRAM timing constraints are not decided. They need the part number printed on the board's SDRAM chip (U7).
+- On the board, the boot-only design shows its LED pattern and restarts with `KEY0`, and the bring-up diagnostic passes its on-chip RAM and SDRAM read-back stages and then reports the empty card socket. No microSD card has been tried.
+- The SDRAM clock phase and the external SDRAM timing constraints are not decided, so the SDRAM result is an observation at room temperature, not a guarantee. The chip on this board is an `IS42S16320D-7TL`.
 
 ## Simulation
 
@@ -54,6 +55,7 @@ Icarus Verilog cannot read VHDL, so these benches use a Verilog netlist of T80 g
 make t80s-netlist GHDL=ghdl   # installed GHDL; writes build/t80-netlist/t80s-1364.v
 make t80s-netlist             # or: pinned GHDL in Docker, same output path
 make sim-t80s                 # five benches, about one minute
+make sim-de0cv-diag           # bring-up ROM with fault injection, about ten minutes
 ```
 
 | Target | What it checks |
@@ -63,6 +65,7 @@ make sim-t80s                 # five benches, about one minute
 | `sim-t80s-interrupt` | IM 1 interrupts and NMI |
 | `sim-de0cv-boot` | Boot-only board top, power-up and `KEY0` reset |
 | `sim-de0cv-system` | Full board top with both device models on the board pins |
+| `sim-de0cv-diag` | Bring-up ROM: every stage, and one injected fault per stage |
 
 A simulator that reads both languages, such as the one shipped with Quartus, can use the T80 VHDL directly. That has not been tried here.
 
@@ -72,6 +75,8 @@ A simulator that reads both languages, such as the one shipped with Quartus, can
 make prepare-t80              # fetch the pinned T80 sources into build/
 make quartus-boot             # CPU + ROM/RAM + LEDs
 make quartus-system           # adds SDRAM and microSD
+make quartus-diag             # the same hardware with a staged bring-up ROM
+scripts/jtag_load.sh diag     # volatile load over the USB-Blaster (openFPGALoader)
 ```
 
 Both targets run `quartus_sh --flow compile` in `quartus/`, check the fitted pins against the QSF, and never program the board. Without a native Quartus (for example on a Mac), `scripts/quartus_docker.sh` runs Quartus Prime Lite for Linux from a local Docker image; see the comment at the top of that script. The projects can also be opened in the Quartus GUI (`quartus/de0cv_boot.qpf`, `quartus/de0cv_system.qpf`) after `make prepare-t80`. They need Cyclone V device support.
